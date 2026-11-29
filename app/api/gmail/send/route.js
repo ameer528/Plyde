@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { readSession, COOKIE } from "../../../gmail";
 import { verifyEmail } from "../../../verify";
+import { checkMailbox } from "../../../emailcheck";
 import { db } from "../../../db";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 1000;
@@ -98,6 +100,20 @@ export async function POST(request) {
   if (check.status === "risky" && b.allowRisky !== true) {
     return NextResponse.json(
       { error: "Risky address. " + (check.reasons[0] || ""), risky: true },
+      { status: 409 }
+    );
+  }
+
+  const mailbox = await checkMailbox(to);
+  if (mailbox.status === "invalid") {
+    return NextResponse.json(
+      { error: "Not sent. " + mailbox.reason },
+      { status: 400 }
+    );
+  }
+  if (mailbox.status === "risky" && b.allowRisky !== true) {
+    return NextResponse.json(
+      { error: "Risky address. " + mailbox.reason, risky: true },
       { status: 409 }
     );
   }
@@ -219,4 +235,4 @@ export async function POST(request) {
     maxAge: 60 * 60 * 48,
   });
   return res;
-      }
+}
