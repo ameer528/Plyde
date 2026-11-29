@@ -64,6 +64,7 @@ export default function BatchSend({ cards, sentLog, gmail, onSent }) {
   const [lines, setLines] = useState([]);
   const [countdown, setCountdown] = useState(0);
   const [credits, setCredits] = useState(null);
+  const [checks, setChecks] = useState({});
   const [, setTick] = useState(0);
   const stopRef = useRef(false);
 
@@ -76,8 +77,72 @@ export default function BatchSend({ cards, sentLog, gmail, onSent }) {
       .catch(() => {});
   }, []);
 
-  const rows = cards
+  const base = cards
     .map((c) => prepare(c, sentLog))
+    .filter(Boolean)
+    .filter((r) => r.state !== "no-email");
+
+  const pending = base
+    .filter((r) => r.state === "ready")
+    .map((r) => r.to.toLowerCase())
+    .filter((e) => checks[e] === undefined)
+    .slice(0, 20);
+  const pendingKey = pending.join("|");
+
+  useEffect(() => {
+    if (!pending.length) return;
+    let cancelled = false;
+    function markUnchecked() {
+      setChecks((prev) => {
+        const next = { ...prev };
+        pending.forEach((e) => {
+          if (next[e] === undefined) next[e] = "unchecked";
+        });
+        return next;
+      });
+    }
+    fetch("/api/check-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ emails: pending, mode: "each" }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (cancelled) return;
+        setChecks((prev) => {
+          const next = { ...prev };
+          if (j && Array.isArray(j.results)) {
+            j.results.forEach((x) => {
+              next[String(x.email).toLowerCase()] = x.status;
+            });
+          }
+          pending.forEach((e) => {
+            if (next[e] === undefined) next[e] = "unchecked";
+          });
+          return next;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) markUnchecked();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingKey]);
+
+  const rows = base
+    .map((r) => {
+      if (r.state !== "ready") return r;
+      const st = checks[r.to.toLowerCase()];
+      if (st === "invalid") return null;
+      if (st === "risky") {
+        return { ...r, state: "risky", why: "Can't confirm this address, so it is skipped" };
+      }
+      if (st === undefined) {
+        return { ...r, state: "checking", why: "Checking this address..." };
+      }
+      return r;
+    })
     .filter(Boolean)
     .sort((a, b) => b.fit - a.fit);
   const ready = rows.filter((r) => r.state === "ready");
@@ -247,7 +312,7 @@ export default function BatchSend({ cards, sentLog, gmail, onSent }) {
               <b>{r.site}</b>
               <br />
               <span className="note-s">
-                {r.to || "no address"} · {r.why}
+                {r.to} · {r.why}
               </span>
             </span>
           </label>
@@ -285,11 +350,11 @@ export default function BatchSend({ cards, sentLog, gmail, onSent }) {
         </p>
       ))}
       <p className="note-s">
-        Risky or invalid addresses are skipped automatically. An opt-out line is added to every
-        email.
+        Every address is checked before it can be sent, and addresses that don't exist are hidden.
+        An opt-out line is added to every email.
       </p>
 
       <ReplyHelper sentLog={sentLog} />
     </div>
   );
-}
+              }
