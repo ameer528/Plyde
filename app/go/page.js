@@ -183,6 +183,8 @@ export default function Go() {
     let searches = 0;
     let rotations = 0;
     let failedFirst = "";
+    let unconfirmed = 0;
+    let limited = false;
 
     while (kept < FIND) {
       if (queue.length === 0) {
@@ -226,8 +228,18 @@ export default function Go() {
         (!r.json.relationship || r.json.relationship === "prospect") &&
         r.json.stage !== "established"
       ) {
-        const to = r.json.emails && r.json.emails[0] ? r.json.emails[0].email : "";
         const em = r.json.drafts && r.json.drafts.email;
+        const found = (r.json.emails || []).map((x) => x.email).filter(Boolean);
+        let to = "";
+        if (em && found.length) {
+          setProgress(`Checking the email for ${site.host}...`);
+          const chk = await post("/api/check-email", { emails: found });
+          if (chk.ok && chk.json) {
+            to = chk.json.best || "";
+            if (chk.json.limited) limited = true;
+          }
+          if (!to) unconfirmed++;
+        }
         if (to && em) {
           kept++;
           let pid = null;
@@ -275,9 +287,16 @@ export default function Go() {
     setProgress("");
     if (failedFirst) setError(failedFirst);
     else if (kept === 0) {
-      setNote("No new companies with a public email were found this time. Try again in a moment.");
+      setNote(
+        limited
+          ? "The email checker reached its limit, so no new addresses could be confirmed. Try again later."
+          : "No new companies with a confirmed email were found this time. Try again in a moment."
+      );
     } else if (kept < FIND) {
-      setNote(`Found ${kept} new companies this time.`);
+      setNote(
+        `Found ${kept} new companies this time.` +
+          (unconfirmed ? ` ${unconfirmed} skipped because their email could not be confirmed.` : "")
+      );
     }
   }
 
@@ -307,7 +326,8 @@ export default function Go() {
   const sentToday = sentLog.filter((x) => new Date(x.at).toDateString() === todayKey).length;
   const room = Math.max(0, dailyLimit - sentToday);
   const cap = credits === null ? room : Math.min(room, Math.max(0, credits));
-  const sorted = [...cards].sort((a, b) => (b.fit || 0) - (a.fit || 0));
+  const visible = cards.filter((c) => statusOf(c) !== "noemail");
+  const sorted = [...visible].sort((a, b) => (b.fit || 0) - (a.fit || 0));
   const readyList = sorted.filter((c) => statusOf(c) === "ready");
 
   function patchCard(site, patch) {
@@ -422,9 +442,9 @@ export default function Go() {
     <>
       <Header gmail={gmail} name={name} onDisconnect={disconnect} />
       <section className="hero narrow">
-        <h1 className="h1s">{cards.length ? "Your clients are ready." : "Find your next clients."}</h1>
+        <h1 className="h1s">{visible.length ? "Your clients are ready." : "Find your next clients."}</h1>
         <p className="lead">
-          {cards.length
+          {visible.length
             ? "Check the list below, then approve and send."
             : "Plyde finds companies that need your service and writes each email. It takes a few minutes."}
         </p>
@@ -454,13 +474,13 @@ export default function Go() {
                 if (ready) find();
               }}
             >
-              {cards.length ? `Find ${FIND} more` : "Find clients"}
+              {visible.length ? `Find ${FIND} more` : "Find clients"}
             </a>
           </div>
         )}
       </section>
 
-      {cards.length > 0 && (
+      {visible.length > 0 && (
         <section className="paper">
           <div className="wrap">
             <div className="plat">
@@ -504,8 +524,8 @@ export default function Go() {
                 </p>
               ))}
               <p className="note-s">
-                Risky or invalid addresses are skipped automatically. An opt-out line is added to
-                every email.
+                Every address is checked before it is added and again before it is sent. An
+                opt-out line is added to every email.
               </p>
             </div>
 
@@ -555,4 +575,4 @@ export default function Go() {
       )}
     </>
   );
-                 }
+                           }
