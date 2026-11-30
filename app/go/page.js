@@ -436,6 +436,22 @@ export default function Go() {
     refreshCredits();
   }
 
+  async function queueAll() {
+    if (sending || busy || !readyList.length) return;
+    const items = readyList.map((c) => ({
+      prospectId: c.pid || null,
+      to: String(c.to).trim(),
+      subject: fill(c.subject),
+      body: fill(c.body),
+    }));
+    const r = await post("/api/autopilot/queue", { items });
+    if (r.ok) {
+      setNote(`${r.json.queued} added to Autopilot. Open /autopilot to review and approve your first 10.`);
+    } else {
+      setNote((r.json && r.json.error) || "Could not add to Autopilot.");
+    }
+  }
+
   const rowStyle = { borderTop: "1px solid rgba(128,128,128,0.35)", padding: "14px 0" };
 
   return (
@@ -503,12 +519,22 @@ export default function Go() {
                     ? "Sending..."
                     : `Approve and send all (${Math.min(cap, readyList.length)})`}
                 </button>
+                <button
+                  className="btn"
+                  disabled={sending || busy || readyList.length === 0}
+                  onClick={queueAll}
+                >
+                  Send via Autopilot ({readyList.length})
+                </button>
                 {sending && (
                   <button className="btn" onClick={() => (stopRef.current = true)}>
                     Stop
                   </button>
                 )}
               </div>
+              <p className="note-s">
+                <Link href="/autopilot">Open Autopilot</Link>
+              </p>
               {credits !== null && credits <= 0 && (
                 <p className="msg">You are out of credits. Open Credits to top up.</p>
               )}
@@ -552,27 +578,4 @@ export default function Go() {
                   <input
                     className="in"
                     value={c.to}
-                    onChange={(e) => patchCard(c.site, { to: e.target.value })}
-                  />
-                  <label className="lbl">Subject</label>
-                  <input
-                    className="in"
-                    value={c.subject}
-                    onChange={(e) => patchCard(c.site, { subject: e.target.value })}
-                  />
-                  <label className="lbl">Message</label>
-                  <textarea
-                    className="ta"
-                    rows={8}
-                    value={c.body}
-                    onChange={(e) => patchCard(c.site, { body: e.target.value })}
-                  />
-                </details>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-    </>
-  );
-                           }
+       
