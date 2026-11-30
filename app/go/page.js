@@ -577,5 +577,27 @@ export default function Go() {
                   <label className="lbl">To</label>
                   <input
                     className="in"
-                    value={c.to}
-       
+                    value={c.to}                    onChange={(e) => patchCard(c.site, { to: e.target.value })}
+                  />
+                  <label className="lbl">Subject</label>
+                  <input
+                    className="in"
+                    value={c.subject}
+                    onChange={(e) => patchCard(c.site, { subject: e.target.value })}
+                  />
+                  <label className="lbl">Message</label>
+                  <textarea
+                    className="ta"
+                    rows={8}
+                    value={c.body}
+                    onChange={(e) => patchCard(c.site, { body: e.target.value })}
+                  />
+                </details>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+              }
